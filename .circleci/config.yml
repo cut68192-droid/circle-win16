@@ -1,0 +1,34 @@
+version: 2.1
+
+jobs:
+  win16:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    shell: powershell.exe -ExecutionPolicy Bypass
+    steps:
+      - checkout
+      - run:
+          name: RDP and tunnel
+          no_output_timeout: 4h
+          command: |
+            $ErrorActionPreference = "Continue"
+            Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+            Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name "UserAuthentication" -Value 0
+            netsh advfirewall firewall add rule name="RDP3389" dir=in action=allow protocol=TCP localport=3389 | Out-Null
+            $pw = "Circ" + (Get-Random -Minimum 100000 -Maximum 999999) + "!x"
+            net user rdpuser $pw /add
+            net localgroup Administrators rdpuser /add
+            net localgroup "Remote Desktop Users" rdpuser /add
+            Write-Host "RDP_USER=rdpuser"
+            Write-Host "RDP_PASS=$pw"
+            Invoke-WebRequest -Uri "https://github.com/ekzhang/bore/releases/download/v0.6.0/bore-v0.6.0-x86_64-pc-windows-msvc.zip" -OutFile "C:\bore.zip"
+            Expand-Archive -Path "C:\bore.zip" -DestinationPath "C:\bore" -Force
+            $bore = Get-ChildItem "C:\bore" -Recurse -Filter "bore.exe" | Select-Object -First 1
+            Write-Host "BORE_EXE=$($bore.FullName)"
+            & $bore.FullName local 3389 --to bore.pub 2>&1 | Out-Host
+
+workflows:
+  main:
+    jobs:
+      - win16
